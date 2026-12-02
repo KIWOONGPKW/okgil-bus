@@ -148,8 +148,8 @@ const store = {
   set(k, v){ try{ localStorage.setItem("bus_"+k, JSON.stringify(v)); }catch(e){} }
 };
 let cfg = {
-  mode:   store.get("mode", "demo"),
-  worker: store.get("worker", ""),
+  mode:   store.get("mode_v2", "worker"),
+  worker: store.get("worker_v2", "https://okgil-bus-proxy.aa2715.workers.dev"),
   key:    store.get("key", ""),
   stops:  store.get("stops_v3", DEFAULT_STOPS)
 };
@@ -169,10 +169,21 @@ function apiUrl(kind, path, params){
 }
 const asArr = x => !x ? [] : Array.isArray(x) ? x : [x];
 
+/* 응답 읽기: 키 오류(XML/문구)를 알아보기 쉽게 바꿔줌 */
+async function readJson(r){
+  const t = await r.text();
+  if (/SERVICE_KEY_IS_NOT_REGISTERED|등록되지 않은 서비스키|Unauthorized/i.test(t))
+    throw new Error("API 키 활성화 대기 중이에요 (신청 후 1~2시간 걸려요)");
+  if (/LIMITED_NUMBER_OF_SERVICE_REQUESTS|트래픽/i.test(t))
+    throw new Error("오늘 호출 한도(1,000건)를 넘었어요. 내일 다시 돼요");
+  try { return JSON.parse(t); }
+  catch(e){ throw new Error("응답을 읽지 못했어요: " + t.replace(/<[^>]+>/g," ").trim().slice(0,80)); }
+}
+
 async function fetchGG(stop){
   if (!stop.stationId) throw new Error("stationId가 비어 있어요 (설정에서 정류장 ID 찾기)");
   const r = await fetch(apiUrl("gg","busarrivalservice/v2/getBusArrivalListv2",{stationId:stop.stationId, format:"json"}));
-  const j = await r.json();
+  const j = await readJson(r);
   const head = j.response?.msgHeader;
   if (head && head.resultCode !== 0 && head.resultCode !== "0"){
     if (String(head.resultCode) === "4") return [];      // 도착정보 없음
@@ -190,7 +201,7 @@ async function fetchGG(stop){
 async function fetchSeoul(stop){
   if (!stop.arsId) throw new Error("arsId(정류장 번호)가 비어 있어요");
   const r = await fetch(apiUrl("seoul","stationinfo/getStationByUid",{arsId:stop.arsId, resultType:"json"}));
-  const j = await r.json();
+  const j = await readJson(r);
   const hc = j.msgHeader?.headerCd;
   if (hc && hc !== "0" && hc !== "4") throw new Error(j.msgHeader.headerMsg || "서울 API 오류");
   return asArr(j.msgBody?.itemList).map(b => ({
@@ -309,7 +320,7 @@ document.getElementById("btnSave").onclick = () => {
   let stops;
   try{ stops = JSON.parse(setStops.value); }catch(e){ alert("정류장 구성(JSON) 형식이 잘못됐어요:\n" + e.message); return; }
   cfg = { mode:setMode.value, worker:setWorker.value.trim(), key:setKey.value.trim(), stops };
-  store.set("mode",cfg.mode); store.set("worker",cfg.worker); store.set("key",cfg.key); store.set("stops_v3",cfg.stops);
+  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v3",cfg.stops);
   dlg.close(); load();
 };
 
@@ -322,7 +333,7 @@ document.getElementById("btnFind").onclick = async () => {
   findResult.innerHTML = "<div>검색 중…</div>";
   try{
     const r = await fetch(apiUrl("gg","busstationservice/v2/getBusStationListv2",{keyword:kw, format:"json"}));
-    const j = await r.json();
+    const j = await readJson(r);
     const list = asArr(j.response?.msgBody?.busStationList);
     findResult.innerHTML = list.length ? list.map(s =>
       `<div>${esc(s.stationName)} <span style="color:var(--sub)">· 정류장번호 ${esc(s.mobileNo||"-")} · <b>stationId ${esc(s.stationId)}</b></span></div>`
