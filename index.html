@@ -217,10 +217,18 @@ async function readJson(r){
   catch(e){ throw new Error("응답을 읽지 못했어요: " + t.replace(/<[^>]+>/g," ").trim().slice(0,80)); }
 }
 
+/* 응답이 늦으면 8초에서 끊기 (한 곳이 느려도 화면 전체가 멈추지 않게) */
+async function getJson(url){
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 8000);
+  try{ return await readJson(await fetch(url, { signal: ctl.signal })); }
+  catch(e){ if (e.name === "AbortError") throw new Error("응답이 늦어요 (8초 초과) · 잠시 후 자동으로 다시 시도해요"); throw e; }
+  finally{ clearTimeout(timer); }
+}
+
 async function fetchGG(stop){
   if (!stop.stationId) throw new Error("stationId가 비어 있어요 (설정에서 정류장 ID 찾기)");
-  const r = await fetch(apiUrl("gg","busarrivalservice/v2/getBusArrivalListv2",{stationId:stop.stationId, format:"json"}));
-  const j = await readJson(r);
+  const j = await getJson(apiUrl("gg","busarrivalservice/v2/getBusArrivalListv2",{stationId:stop.stationId, format:"json"}));
   const head = j.response?.msgHeader;
   if (head && head.resultCode !== 0 && head.resultCode !== "0"){
     if (String(head.resultCode) === "4") return [];      // 도착정보 없음
@@ -239,8 +247,7 @@ async function fetchGG(stop){
 
 async function fetchSeoul(stop){
   if (!stop.arsId) throw new Error("arsId(정류장 번호)가 비어 있어요");
-  const r = await fetch(apiUrl("seoul","stationinfo/getStationByUid",{arsId:stop.arsId, resultType:"json"}));
-  const j = await readJson(r);
+  const j = await getJson(apiUrl("seoul","stationinfo/getStationByUid",{arsId:stop.arsId, resultType:"json"}));
   const hc = j.msgHeader?.headerCd;
   if (hc && hc !== "0" && hc !== "4") throw new Error(j.msgHeader.headerMsg || "서울 API 오류");
   return asArr(j.msgBody?.itemList).map(b => ({
@@ -329,7 +336,7 @@ async function addTrip(stop, b){
 
 let loading = false;
 let lastErr = "";
-const VERSION = "v2026.12.02-6";
+const VERSION = "v2026.12.02-7";
 async function load(){
   if (document.hidden && fetchedAt) return; // 화면이 안 보일 땐 새로 호출 안 함 (첫 로딩은 항상)
   loading = true;
