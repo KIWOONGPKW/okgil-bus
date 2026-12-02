@@ -114,6 +114,7 @@
 </dialog>
 
 <script>
+window.onerror = (m) => { try{ document.getElementById("status").textContent = "오류: " + m; }catch(e){} };
 /* ============ 기본 설정 ============ */
 const DEFAULT_STOPS = {
   commute: [
@@ -327,9 +328,12 @@ async function addTrip(stop, b){
 }
 
 let loading = false;
+let lastErr = "";
+const VERSION = "v2026.12.02-6";
 async function load(){
   if (document.hidden && fetchedAt) return; // 화면이 안 보일 땐 새로 호출 안 함 (첫 로딩은 항상)
   loading = true;
+  try{
   setStatus("불러오는 중…");
   callCache = new Map();
   const stops = cfg.stops[view] || [];
@@ -349,8 +353,13 @@ async function load(){
     }
   }));
   fetchedAt = Date.now();
-  loading = false;
-  render();
+  }catch(e){
+    lastErr = "화면 오류: " + (e && e.message || e);
+    fetchedAt = Date.now();
+  }finally{
+    loading = false;
+  }
+  try{ render(); }catch(e){ setStatus("화면 오류: " + e.message + " · " + VERSION); }
 }
 
 /* ============ 화면 ============ */
@@ -418,7 +427,7 @@ function render(){
   document.getElementById("list").innerHTML = html || (loading || !fetchedAt ? '<div class="stop">불러오는 중…</div>' : '<div class="stop">설정에서 정류장을 추가하세요</div>');
 
   const left = Math.max(0, Math.ceil(REFRESH_SEC - passed));
-  setStatus(fetchedAt ? `${Math.floor(passed)}초 전 갱신 · ${left}초 후 자동 새로고침` : "");
+  setStatus((lastErr ? lastErr + " · " : "") + (fetchedAt ? `${Math.floor(passed)}초 전 갱신 · ${left}초 후 자동 새로고침` : "") + " · " + VERSION);
 }
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function setStatus(t){ document.getElementById("status").textContent = t; }
@@ -427,7 +436,8 @@ function setStatus(t){ document.getElementById("status").textContent = t; }
 setInterval(() => {
   const n = new Date();
   document.getElementById("clock").textContent = n.toTimeString().slice(0,5);
-  if (!fetchedAt || (Date.now()-fetchedAt)/1000 >= REFRESH_SEC) { if (!loading) load(); } else render();
+  if (!fetchedAt || (Date.now()-fetchedAt)/1000 >= REFRESH_SEC) { if (!loading) load(); }
+  else { try{ render(); }catch(e){ setStatus("화면 오류: " + e.message + " · " + VERSION); } }
 }, 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 
