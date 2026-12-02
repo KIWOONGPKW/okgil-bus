@@ -35,6 +35,10 @@
   .meta{font-size:13px;color:var(--sub);margin-top:2px}
   .trip{font-size:14px;color:#cbd5e1;margin-top:6px}
   .trip b{color:#fff}
+  .sched{font-size:14px;color:#cbd5e1;background:#0f172a;border-radius:10px;padding:8px 10px;margin-bottom:8px}
+  .sched b{color:#fff}
+  .sched .last{color:#fbbf24;font-weight:700}
+  .sched .warn{color:#f87171;font-weight:700}
   .trip.transfer{color:#60a5fa;font-weight:600}
   .trip.transfer b{color:#93c5fd}
   .live{font-size:11px;background:#14532d;color:#86efac;padding:1px 6px;border-radius:6px;margin-left:2px}
@@ -152,6 +156,14 @@ const DEFAULT_STOPS = {
       dir: "시흥 방면",
       arsId: "17102",             // 5200번 신도림역 정류장
       routes: ["5200"],
+      // 시흥교통 5200번 평일 시간표 (신도림 출발, 2023.11.21~). 0시대는 자정 넘은 막차들
+      schedule: { route:"5200",
+        weekday: ["6:30","6:55","7:20","7:40","8:00","8:20","8:40","9:00","9:20","9:40","10:00",
+                  "10:25","10:50","11:15","11:40","12:10","12:40","13:05","13:30","13:50","14:10","14:30",
+                  "14:55","15:20","15:45","16:10","16:35","17:00","17:30","18:00","18:30","18:55","19:20",
+                  "19:45","20:10","20:30","20:50","21:10","21:35","22:00","22:25","22:50","23:15","23:40",
+                  "0:05","0:30","0:55"],
+        lastWeekend: "0:40" },
       dest: { "5200": { type:"gg", stationId:"211000140", name:"호반베르디움.자이", avg:25 } }
     },
     {
@@ -191,7 +203,7 @@ let cfg = {
   mode:   store.get("mode_v2", "worker"),
   worker: store.get("worker_v2", "https://okgil-bus-proxy.aa2715.workers.dev"),
   key:    store.get("key", ""),
-  stops:  store.get("stops_v9", DEFAULT_STOPS)
+  stops:  store.get("stops_v10", DEFAULT_STOPS)
 };
 let view = new Date().getHours() < SWITCH_HOUR ? "commute" : "home";
 let lastData = [];      // [{stop, buses:[{no, sec1, sec2, loc1, loc2, seat1, msg1, msg2}], error}]
@@ -339,7 +351,7 @@ async function addTrip(stop, b){
 
 let loading = false;
 let lastErr = "";
-const VERSION = "v2026.12.02-9";
+const VERSION = "v2026.12.03-1";
 async function load(){
   if (document.hidden && fetchedAt) return; // 화면이 안 보일 땐 새로 호출 안 함 (첫 로딩은 항상)
   loading = true;
@@ -386,6 +398,30 @@ function fmt(sec){
 function arriveAt(sec){
   const d = new Date(Date.now() + sec*1000);
   return d.getHours().toString().padStart(2,"0") + ":" + d.getMinutes().toString().padStart(2,"0");
+}
+/* 시간표: 새벽 3시 전은 전날 운행으로 보고 24시를 더해 계산 */
+function toMin(hm){ const [h,m] = hm.split(":").map(Number); return (h < 3 ? h + 24 : h)*60 + m; }
+function fmtHM(min){ const h = Math.floor(min/60) % 24, m = min % 60; return String(h).padStart(2,"0") + ":" + String(m).padStart(2,"0"); }
+function schedHtml(stop){
+  const sc = stop.schedule;
+  if (!sc) return "";
+  const d = new Date();
+  let now = d.getHours()*60 + d.getMinutes();
+  let day = d.getDay();
+  if (d.getHours() < 3){ now += 24*60; day = (day + 6) % 7; }    // 새벽엔 전날 운행표
+  const weekend = day === 0 || day === 6;
+  if (weekend){
+    return `<div class="sched">📅 ${esc(sc.route)}번 주말 <span class="last">막차 ${fmtHM(toMin(sc.lastWeekend))}</span> (신도림 출발) · 주말 시간표는 실시간 정보를 보세요</div>`;
+  }
+  const times = sc.weekday.map(toMin).sort((a,b) => a-b);
+  const last = times[times.length-1];
+  const next = times.filter(t => t >= now).slice(0, 3);
+  const left = last - now;
+  let lastTxt = `<span class="last">막차 ${fmtHM(last)}</span>`;
+  if (left < 0) lastTxt = `<span class="warn">오늘 막차(${fmtHM(last)}) 끊겼어요</span>`;
+  else if (left <= 60) lastTxt = `<span class="warn">막차 ${fmtHM(last)} · ${left}분 남음!</span>`;
+  const nextTxt = next.length ? "시간표상 다음 출발 <b>" + next.map(fmtHM).join(" · ") + "</b>" : "";
+  return `<div class="sched">📅 ${esc(sc.route)}번 평일 ${nextTxt}${nextTxt ? " · " : ""}${lastTxt}</div>`;
 }
 function tripHtml(b, s1){
   const t = b.trip;
@@ -436,7 +472,7 @@ function render(){
         <div class="info"><div class="eta ${etaCls}">${eta}</div><div class="meta">${meta}</div>${tripHtml(b, s1)}</div>
         <div class="next">${next}</div></div>`;
     }).join("");
-    return `<div class="stop"><div class="stop-head"><div class="stop-name">${esc(stop.name)}</div><div class="stop-dir">${esc(stop.dir||"")}</div></div>${body}</div>`;
+    return `<div class="stop"><div class="stop-head"><div class="stop-name">${esc(stop.name)}</div><div class="stop-dir">${esc(stop.dir||"")}</div></div>${schedHtml(stop)}${body}</div>`;
   }).join("");
   document.getElementById("list").innerHTML = html || (loading || !fetchedAt ? '<div class="stop">불러오는 중…</div>' : '<div class="stop">설정에서 정류장을 추가하세요</div>');
 
@@ -471,7 +507,7 @@ document.getElementById("btnSave").onclick = () => {
   let stops;
   try{ stops = JSON.parse(setStops.value); }catch(e){ alert("정류장 구성(JSON) 형식이 잘못됐어요:\n" + e.message); return; }
   cfg = { mode:setMode.value, worker:setWorker.value.trim(), key:setKey.value.trim(), stops };
-  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v9",cfg.stops);
+  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v10",cfg.stops);
   dlg.close(); load();
 };
 
