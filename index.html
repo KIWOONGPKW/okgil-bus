@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f172a">
+<title>옥길호반 ↔ 신도림역 버스</title>
+<style>
+  :root{
+    --bg:#0f172a; --card:#1e293b; --line:#334155; --text:#f1f5f9; --sub:#94a3b8;
+    --red:#ef4444; --amber:#f59e0b; --green:#22c55e; --blue:#3b82f6;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
+       min-height:100vh;padding:env(safe-area-inset-top) 16px 40px}
+  header{display:flex;justify-content:space-between;align-items:center;padding:18px 2px 12px}
+  header h1{font-size:18px;font-weight:800;letter-spacing:-0.3px}
+  #clock{font-size:15px;color:var(--sub);font-variant-numeric:tabular-nums}
+  .tabs{display:flex;gap:8px;margin-bottom:14px}
+  .tab{flex:1;padding:12px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--sub);font-size:16px;font-weight:700}
+  .tab.on{background:var(--blue);border-color:var(--blue);color:#fff}
+  .stop{background:var(--card);border-radius:16px;padding:16px;margin-bottom:14px}
+  .stop-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+  .stop-name{font-size:17px;font-weight:700}
+  .stop-dir{font-size:13px;color:var(--sub)}
+  .bus{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+  .bus:first-of-type{border-top:none}
+  .no{min-width:66px;text-align:center;padding:6px 8px;border-radius:8px;font-weight:800;font-size:17px;background:var(--red);color:#fff}
+  .no.blue{background:var(--blue)} .no.green{background:var(--green)}
+  .info{flex:1}
+  .eta{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+  .eta.soon{color:var(--amber)} .eta.none{font-size:16px;color:var(--sub);font-weight:600}
+  .meta{font-size:13px;color:var(--sub);margin-top:2px}
+  .next{text-align:right;font-size:13px;color:var(--sub)}
+  .next b{display:block;font-size:16px;color:var(--text)}
+  .status{text-align:center;font-size:13px;color:var(--sub);margin:6px 0 14px}
+  .demo{background:#78350f;color:#fde68a;padding:8px 12px;border-radius:10px;font-size:13px;margin-bottom:12px;text-align:center}
+  .err{background:#7f1d1d;color:#fecaca;padding:10px 12px;border-radius:10px;font-size:13px;margin-bottom:12px;word-break:break-all}
+  .row{display:flex;gap:8px}
+  button.act{flex:1;padding:12px;border-radius:12px;border:none;background:var(--card);color:var(--text);font-size:15px;font-weight:600}
+  dialog{margin:auto;width:min(92vw,480px);border:none;border-radius:16px;background:var(--card);color:var(--text);padding:18px}
+  dialog::backdrop{background:rgba(0,0,0,.6)}
+  dialog h2{font-size:18px;margin-bottom:12px}
+  label{display:block;font-size:13px;color:var(--sub);margin:12px 0 4px}
+  input,select,textarea{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:15px}
+  textarea{min-height:150px;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+  .hint{font-size:12px;color:var(--sub);margin-top:4px;line-height:1.5}
+  .dlg-btns{display:flex;gap:8px;margin-top:16px}
+  .dlg-btns button{flex:1;padding:12px;border-radius:10px;border:none;font-size:15px;font-weight:700}
+  .primary{background:var(--blue);color:#fff} .ghost{background:var(--line);color:var(--text)}
+  #findResult div{padding:8px;border-bottom:1px solid var(--line);font-size:14px}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🚌 옥길호반 ↔ 신도림역 버스</h1>
+  <div id="clock">--:--</div>
+</header>
+
+<div class="tabs">
+  <button class="tab" data-mode="commute">출근 (옥길)</button>
+  <button class="tab" data-mode="home">퇴근 (신도림)</button>
+</div>
+
+<div id="banner"></div>
+<div id="list"></div>
+<div class="status" id="status"></div>
+
+<div class="row">
+  <button class="act" id="btnRefresh">새로고침</button>
+  <button class="act" id="btnSettings">설정</button>
+</div>
+
+<!-- 설정 창 -->
+<dialog id="dlg">
+  <h2>설정</h2>
+
+  <label>데이터 모드</label>
+  <select id="setMode">
+    <option value="demo">예시 데이터 (키 없이 화면만 보기)</option>
+    <option value="worker">중계 서버(Cloudflare Worker) 사용 · 추천</option>
+    <option value="direct">API 키 직접 호출 (PC 테스트용)</option>
+  </select>
+
+  <label>Worker 주소</label>
+  <input id="setWorker" placeholder="https://bus-proxy.내아이디.workers.dev">
+
+  <label>공공데이터포털 인증키 (Decoding 키)</label>
+  <input id="setKey" placeholder="직접 호출 모드에서만 사용">
+  <div class="hint">휴대폰 브라우저는 직접 호출을 대부분 차단(CORS)해요. 실제로 쓸 때는 Worker 모드를 쓰세요.</div>
+
+  <label>정류장·노선 구성 (JSON)</label>
+  <textarea id="setStops"></textarea>
+  <div class="hint">
+    · 경기 정류장: <b>type "gg"</b> + stationId(9자리)<br>
+    · 서울 정류장: <b>type "seoul"</b> + arsId(정류장 번호 5자리)<br>
+    · routes에 보고 싶은 버스 번호만 적으세요. 비우면 전부 표시.
+  </div>
+
+  <label>경기 정류장 ID 찾기 (정류장 이름 또는 번호)</label>
+  <div class="row"><input id="findKw" placeholder="예: 자이.호반베르디움"><button class="ghost" style="padding:0 14px;border-radius:10px;border:none" id="btnFind">검색</button></div>
+  <div id="findResult"></div>
+
+  <div class="dlg-btns">
+    <button class="ghost" id="btnClose">취소</button>
+    <button class="primary" id="btnSave">저장</button>
+  </div>
+</dialog>
+
+<script>
+/* ============ 기본 설정 ============ */
+const DEFAULT_STOPS = {
+  commute: [
+    {
+      type: "gg",                 // 경기도 정류장
+      name: "자이.호반베르디움",
+      dir: "신도림 방면",
+      stationId: "211000031",     // 자이.호반베르디움 (정류장번호 12136) - 5200·10번 정차
+      routes: ["5200", "10"]
+    }
+  ],
+  home: [
+    {
+      type: "seoul",              // 서울 정류장
+      name: "신도림역 (5200 회차)",
+      dir: "시흥 방면",
+      arsId: "17102",             // 5200번 신도림역 정류장
+      routes: ["5200"]
+    },
+    {
+      type: "seoul",
+      name: "신도림역",
+      dir: "옥길 방면",
+      arsId: "17001",             // 10번 신도림역(문래동 → 신도림 → 구로역 방향)
+      routes: ["10"]
+    }
+  ]
+};
+const REFRESH_SEC = 30;
+const SWITCH_HOUR = 12;           // 12시 전엔 출근, 이후엔 퇴근 화면
+
+/* ============ 저장값 ============ */
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem("bus_"+k); return v===null ? d : JSON.parse(v);}catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem("bus_"+k, JSON.stringify(v)); }catch(e){} }
+};
+let cfg = {
+  mode:   store.get("mode", "demo"),
+  worker: store.get("worker", ""),
+  key:    store.get("key", ""),
+  stops:  store.get("stops_v3", DEFAULT_STOPS)
+};
+let view = new Date().getHours() < SWITCH_HOUR ? "commute" : "home";
+let lastData = [];      // [{stop, buses:[{no, sec1, sec2, loc1, loc2, seat1, msg1, msg2}], error}]
+let fetchedAt = 0;
+
+/* ============ API 호출 ============ */
+function apiUrl(kind, path, params){
+  const q = new URLSearchParams(params);
+  if (cfg.mode === "worker"){
+    return cfg.worker.replace(/\/$/,"") + "/" + kind + "/" + path + "?" + q;
+  }
+  q.set("serviceKey", cfg.key);
+  const base = kind === "gg" ? "https://apis.data.go.kr/6410000/" : "https://ws.bus.go.kr/api/rest/";
+  return base + path + "?" + q;
+}
+const asArr = x => !x ? [] : Array.isArray(x) ? x : [x];
+
+async function fetchGG(stop){
+  if (!stop.stationId) throw new Error("stationId가 비어 있어요 (설정에서 정류장 ID 찾기)");
+  const r = await fetch(apiUrl("gg","busarrivalservice/v2/getBusArrivalListv2",{stationId:stop.stationId, format:"json"}));
+  const j = await r.json();
+  const head = j.response?.msgHeader;
+  if (head && head.resultCode !== 0 && head.resultCode !== "0"){
+    if (String(head.resultCode) === "4") return [];      // 도착정보 없음
+    throw new Error(head.resultMessage || "경기 API 오류");
+  }
+  return asArr(j.response?.msgBody?.busArrivalList).map(b => ({
+    no: String(b.routeName),
+    sec1: num(b.predictTime1) != null ? num(b.predictTime1)*60 : null,
+    sec2: num(b.predictTime2) != null ? num(b.predictTime2)*60 : null,
+    loc1: num(b.locationNo1), loc2: num(b.locationNo2),
+    seat1: num(b.remainSeatCnt1)
+  }));
+}
+
+async function fetchSeoul(stop){
+  if (!stop.arsId) throw new Error("arsId(정류장 번호)가 비어 있어요");
+  const r = await fetch(apiUrl("seoul","stationinfo/getStationByUid",{arsId:stop.arsId, resultType:"json"}));
+  const j = await r.json();
+  const hc = j.msgHeader?.headerCd;
+  if (hc && hc !== "0" && hc !== "4") throw new Error(j.msgHeader.headerMsg || "서울 API 오류");
+  return asArr(j.msgBody?.itemList).map(b => ({
+    no: String(b.rtNm),
+    sec1: num(b.traTime1) || parseSec(b.arrmsg1),
+    sec2: num(b.traTime2) || parseSec(b.arrmsg2),
+    msg1: b.arrmsg1, msg2: b.arrmsg2,
+    loc1: parseLoc(b.arrmsg1), loc2: parseLoc(b.arrmsg2)
+  }));
+}
+function num(v){ const n = Number(v); return (v===""||v==null||isNaN(n)) ? null : n; }
+function parseSec(m){ if(!m) return null; const a=m.match(/(\d+)분/), b=m.match(/(\d+)초/); if(!a&&!b) return null; return (a?+a[1]*60:0)+(b?+b[1]:0); }
+function parseLoc(m){ const a = m && m.match(/\[(\d+)번째/); return a ? +a[1] : null; }
+
+/* 예시 데이터 */
+function demoData(stop){
+  const t = Date.now()/1000;
+  const nos = stop.routes.length ? stop.routes : ["5200","10","57-1"];
+  return nos.map((no,i) => {
+    const cycle = 900 + i*300, s1 = Math.round(cycle - ((t + i*400) % cycle));
+    return { no, sec1:s1, sec2:s1+cycle, loc1:Math.max(1,Math.round(s1/120)), loc2:Math.round((s1+cycle)/120), seat1: no.length>=4 ? 12+i : null };
+  });
+}
+
+async function load(){
+  setStatus("불러오는 중…");
+  const stops = cfg.stops[view] || [];
+  lastData = await Promise.all(stops.map(async stop => {
+    try{
+      let buses;
+      if (cfg.mode === "demo") buses = demoData(stop);
+      else buses = stop.type === "seoul" ? await fetchSeoul(stop) : await fetchGG(stop);
+      // "10부천", "10(부천)" 같은 표기도 "10"으로 맞춤
+      buses.forEach(b => b.no = b.no.replace(/[가-힣()\s]/g, "") || b.no);
+      if (stop.routes && stop.routes.length) buses = buses.filter(b => stop.routes.includes(b.no));
+      buses.sort((a,b) => (a.sec1 ?? 1e9) - (b.sec1 ?? 1e9));
+      return { stop, buses };
+    }catch(e){
+      return { stop, buses:[], error: e.message === "Failed to fetch" ? "연결 실패 (CORS 차단 또는 주소 오류) → Worker 모드를 쓰세요" : e.message };
+    }
+  }));
+  fetchedAt = Date.now();
+  render();
+}
+
+/* ============ 화면 ============ */
+function fmt(sec){
+  if (sec == null) return null;
+  if (sec <= 60) return "곧 도착";
+  const m = Math.floor(sec/60), s = Math.floor(sec%60);
+  return m + "분 " + String(s).padStart(2,"0") + "초";
+}
+function arriveAt(sec){
+  const d = new Date(Date.now() + sec*1000);
+  return d.getHours().toString().padStart(2,"0") + ":" + d.getMinutes().toString().padStart(2,"0");
+}
+function colorOf(no){ return /^\d{4}$/.test(no) || /^M/.test(no) ? "" : /^\d{3}$/.test(no) ? "blue" : "green"; }
+
+function render(){
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.mode === view));
+  document.getElementById("banner").innerHTML = cfg.mode === "demo"
+    ? '<div class="demo">⚠ 예시 데이터입니다 · 설정에서 Worker 주소를 넣으면 실시간으로 바뀌어요</div>' : "";
+
+  const passed = (Date.now() - fetchedAt)/1000;
+  const html = lastData.map(({stop, buses, error}) => {
+    let body;
+    if (error) body = `<div class="err">${esc(error)}</div>`;
+    else if (!buses.length) body = `<div class="bus"><div class="info"><div class="eta none">도착 예정 버스 없음</div></div></div>`;
+    else body = buses.map(b => {
+      const s1 = b.sec1 != null ? Math.max(0, b.sec1 - passed) : null;
+      const s2 = b.sec2 != null ? Math.max(0, b.sec2 - passed) : null;
+      const eta = fmt(s1) || (b.msg1 ? esc(b.msg1) : "정보 없음");
+      const etaCls = s1 == null ? "none" : s1 <= 180 ? "soon" : "";
+      const meta = [
+        s1 != null ? arriveAt(s1) + " 도착 예상" : "",
+        b.loc1 != null ? b.loc1 + "정거장 전" : "",
+        b.seat1 != null && b.seat1 >= 0 ? "빈자리 " + b.seat1 : ""
+      ].filter(Boolean).join(" · ");
+      const next = s2 != null ? `다음 차<b>${fmt(s2)}</b>` : (b.msg2 ? `다음 차<b>${esc(b.msg2)}</b>` : "");
+      return `<div class="bus">
+        <div class="no ${colorOf(b.no)}">${esc(b.no)}</div>
+        <div class="info"><div class="eta ${etaCls}">${eta}</div><div class="meta">${meta}</div></div>
+        <div class="next">${next}</div></div>`;
+    }).join("");
+    return `<div class="stop"><div class="stop-head"><div class="stop-name">${esc(stop.name)}</div><div class="stop-dir">${esc(stop.dir||"")}</div></div>${body}</div>`;
+  }).join("");
+  document.getElementById("list").innerHTML = html || '<div class="stop">설정에서 정류장을 추가하세요</div>';
+
+  const left = Math.max(0, Math.ceil(REFRESH_SEC - passed));
+  setStatus(fetchedAt ? `${Math.floor(passed)}초 전 갱신 · ${left}초 후 자동 새로고침` : "");
+}
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function setStatus(t){ document.getElementById("status").textContent = t; }
+
+/* 1초마다 카운트다운, 30초마다 갱신 */
+setInterval(() => {
+  const n = new Date();
+  document.getElementById("clock").textContent = n.toTimeString().slice(0,5);
+  if (fetchedAt && (Date.now()-fetchedAt)/1000 >= REFRESH_SEC) load(); else render();
+}, 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+
+/* ============ 이벤트 ============ */
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => { view = t.dataset.mode; lastData = []; load(); });
+document.getElementById("btnRefresh").onclick = load;
+
+const dlg = document.getElementById("dlg");
+document.getElementById("btnSettings").onclick = () => {
+  setMode.value = cfg.mode; setWorker.value = cfg.worker; setKey.value = cfg.key;
+  setStops.value = JSON.stringify(cfg.stops, null, 2);
+  findResult.innerHTML = "";
+  dlg.showModal();
+};
+document.getElementById("btnClose").onclick = () => dlg.close();
+document.getElementById("btnSave").onclick = () => {
+  let stops;
+  try{ stops = JSON.parse(setStops.value); }catch(e){ alert("정류장 구성(JSON) 형식이 잘못됐어요:\n" + e.message); return; }
+  cfg = { mode:setMode.value, worker:setWorker.value.trim(), key:setKey.value.trim(), stops };
+  store.set("mode",cfg.mode); store.set("worker",cfg.worker); store.set("key",cfg.key); store.set("stops_v3",cfg.stops);
+  dlg.close(); load();
+};
+
+/* 경기 정류장 ID 찾기 */
+document.getElementById("btnFind").onclick = async () => {
+  const kw = findKw.value.trim(); if (!kw) return;
+  const mode = setMode.value; const saved = {...cfg};
+  cfg.mode = mode; cfg.worker = setWorker.value.trim(); cfg.key = setKey.value.trim();
+  if (mode === "demo"){ findResult.innerHTML = '<div>예시 모드에서는 검색할 수 없어요. Worker 주소를 먼저 넣으세요.</div>'; cfg = saved; return; }
+  findResult.innerHTML = "<div>검색 중…</div>";
+  try{
+    const r = await fetch(apiUrl("gg","busstationservice/v2/getBusStationListv2",{keyword:kw, format:"json"}));
+    const j = await r.json();
+    const list = asArr(j.response?.msgBody?.busStationList);
+    findResult.innerHTML = list.length ? list.map(s =>
+      `<div>${esc(s.stationName)} <span style="color:var(--sub)">· 정류장번호 ${esc(s.mobileNo||"-")} · <b>stationId ${esc(s.stationId)}</b></span></div>`
+    ).join("") + '<div class="hint">같은 이름이 2개면 길 건너편 정류장이에요. 카카오맵의 정류장 번호로 방향을 확인하세요.</div>'
+      : "<div>결과 없음</div>";
+  }catch(e){ findResult.innerHTML = `<div>검색 실패: ${esc(e.message)}</div>`; }
+  cfg = saved;
+};
+
+load();
+</script>
+</body>
+</html>
