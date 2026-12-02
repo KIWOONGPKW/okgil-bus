@@ -165,7 +165,8 @@ const DEFAULT_STOPS = {
       dir: "옥길·스타필드 방면",
       arsId: "17989",             // 온수남부역 (57-1번)
       routes: ["57-1"],
-      dest: { "57-1": { type:"gg", stationId:"211000140", name:"호반베르디움.자이", avg:20 } }
+      // 57-1은 온수남부역을 두 방향으로 지나감 → 방향(호반베르디움.자이 / 부천남부생태공원)을 따로 표시
+      dest: { "57-1": { type:"gg", stationId:"211000140", name:"호반베르디움.자이", avg:20, dir:"호반" } }
     }
   ]
 };
@@ -181,7 +182,7 @@ let cfg = {
   mode:   store.get("mode_v2", "worker"),
   worker: store.get("worker_v2", "https://okgil-bus-proxy.aa2715.workers.dev"),
   key:    store.get("key", ""),
-  stops:  store.get("stops_v6", DEFAULT_STOPS)
+  stops:  store.get("stops_v7", DEFAULT_STOPS)
 };
 let view = new Date().getHours() < SWITCH_HOUR ? "commute" : "home";
 let lastData = [];      // [{stop, buses:[{no, sec1, sec2, loc1, loc2, seat1, msg1, msg2}], error}]
@@ -241,7 +242,8 @@ async function fetchSeoul(stop){
     sec2: num(b.traTime2) || parseSec(b.arrmsg2),
     msg1: b.arrmsg1, msg2: b.arrmsg2,
     loc1: parseLoc(b.arrmsg1), loc2: parseLoc(b.arrmsg2),
-    plate1: b.plainNo1, plate2: b.plainNo2
+    plate1: b.plainNo1, plate2: b.plainNo2,
+    dir: b.adirection || ""
   }));
 }
 function num(v){ const n = Number(v); return (v===""||v==null||isNaN(n)) ? null : n; }
@@ -283,11 +285,12 @@ function samePlate(a, b){
 async function addTrip(stop, b){
   const d = stop.dest && stop.dest[b.no];
   if (!d || b.sec1 == null) return;
+  if (d.dir && !(b.dir || "").includes(d.dir)) return;   // 방향이 다르면 목적지 계산 안 함
   b.trip = { name: d.name, avg: d.avg };
   if (cfg.mode === "demo"){ b.trip.ride = d.avg*60 + 120; b.trip.live = true; return; }
   try{
     const list = await getArrivals(d);
-    for (const x of list.filter(x => x.no === b.no)){
+    for (const x of list.filter(x => x.no === b.no && (!d.dir || !x.dir || x.dir.includes(d.dir)))){
       for (const [plate, sec] of [[x.plate1, x.sec1], [x.plate2, x.sec2]]){
         if (sec != null && samePlate(plate, b.plate1) && sec > b.sec1){
           b.trip.ride = sec - b.sec1; b.trip.live = true; return;
@@ -311,6 +314,8 @@ async function load(){
       else buses = (await getArrivals(stop)).map(b => ({...b}));
       if (stop.routes && stop.routes.length) buses = buses.filter(b => stop.routes.includes(b.no));
       buses.sort((a,b) => (a.sec1 ?? 1e9) - (b.sec1 ?? 1e9));
+      const cnt = {}; buses.forEach(b => cnt[b.no] = (cnt[b.no]||0) + 1);
+      buses.forEach(b => b.showDir = cnt[b.no] > 1 && b.dir);
       await Promise.all(buses.map(b => addTrip(stop, b)));
       return { stop, buses };
     }catch(e){
@@ -360,6 +365,7 @@ function render(){
       const eta = fmt(s1) || (b.msg1 ? esc(b.msg1) : "정보 없음");
       const etaCls = s1 == null ? "none" : s1 <= 180 ? "soon" : "";
       const meta = [
+        b.showDir ? "<b>→ " + esc(b.dir) + " 방면</b>" : "",
         s1 != null ? arriveAt(s1) + " 도착 예상" : "",
         b.loc1 != null ? b.loc1 + "정거장 전" : "",
         b.seat1 != null && b.seat1 >= 0 ? "빈자리 " + b.seat1 : ""
@@ -404,7 +410,7 @@ document.getElementById("btnSave").onclick = () => {
   let stops;
   try{ stops = JSON.parse(setStops.value); }catch(e){ alert("정류장 구성(JSON) 형식이 잘못됐어요:\n" + e.message); return; }
   cfg = { mode:setMode.value, worker:setWorker.value.trim(), key:setKey.value.trim(), stops };
-  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v6",cfg.stops);
+  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v7",cfg.stops);
   dlg.close(); load();
 };
 
