@@ -213,8 +213,8 @@ async function fetchGG(stop){
   }
   return asArr(j.response?.msgBody?.busArrivalList).map(b => ({
     no: String(b.routeName),
-    sec1: num(b.predictTime1) != null ? num(b.predictTime1)*60 : null,
-    sec2: num(b.predictTime2) != null ? num(b.predictTime2)*60 : null,
+    sec1: num(b.predictTimeSec1) ?? (num(b.predictTime1) != null ? num(b.predictTime1)*60 : null),
+    sec2: num(b.predictTimeSec2) ?? (num(b.predictTime2) != null ? num(b.predictTime2)*60 : null),
     loc1: num(b.locationNo1), loc2: num(b.locationNo2),
     seat1: num(b.remainSeatCnt1),
     plate1: b.plateNo1, plate2: b.plateNo2
