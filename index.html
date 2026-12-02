@@ -158,6 +158,14 @@ const DEFAULT_STOPS = {
       arsId: "17001",             // 10번 신도림역(문래동 → 신도림 → 구로역 방향)
       routes: ["10"],
       dest: { "10": { type:"gg", stationId:"211000140", name:"호반베르디움.자이", avg:40 } }
+    },
+    {
+      type: "seoul",
+      name: "온수남부역",
+      dir: "옥길·스타필드 방면",
+      arsId: "17989",             // 온수남부역 (57-1번)
+      routes: ["57-1"],
+      dest: { "57-1": { type:"gg", stationId:"211000140", name:"호반베르디움.자이", avg:20 } }
     }
   ]
 };
@@ -173,7 +181,7 @@ let cfg = {
   mode:   store.get("mode_v2", "worker"),
   worker: store.get("worker_v2", "https://okgil-bus-proxy.aa2715.workers.dev"),
   key:    store.get("key", ""),
-  stops:  store.get("stops_v5", DEFAULT_STOPS)
+  stops:  store.get("stops_v6", DEFAULT_STOPS)
 };
 let view = new Date().getHours() < SWITCH_HOUR ? "commute" : "home";
 let lastData = [];      // [{stop, buses:[{no, sec1, sec2, loc1, loc2, seat1, msg1, msg2}], error}]
@@ -396,7 +404,7 @@ document.getElementById("btnSave").onclick = () => {
   let stops;
   try{ stops = JSON.parse(setStops.value); }catch(e){ alert("정류장 구성(JSON) 형식이 잘못됐어요:\n" + e.message); return; }
   cfg = { mode:setMode.value, worker:setWorker.value.trim(), key:setKey.value.trim(), stops };
-  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v5",cfg.stops);
+  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v6",cfg.stops);
   dlg.close(); load();
 };
 
