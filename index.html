@@ -147,6 +147,22 @@ const DEFAULT_STOPS = {
         "503": { type:"seoul", arsId:"02004", name:"서울역버스환승센터", avg:40 },
         "600": { type:"seoul", arsId:"02694", name:"서울역", avg:50 }
       }
+    },
+    {
+      type: "gg",
+      name: "호반베르디움.자이 (길 건너편)",
+      dir: "천왕역 방면",
+      stationId: "211000140",     // 56-1번 천왕역 방향 정류장 (자이.호반베르디움 맞은편)
+      routes: ["56-1"],
+      dest: { "56-1": { type:"seoul", arsId:"17982", name:"천왕역2번출구", avg:18 } }
+    },
+    {
+      type: "gg",
+      name: "스타필드.옥길동행정복지센터",
+      dir: "광명사거리 방면",
+      stationId: "211000186",     // 정류장번호 12192, 광명 2번 안양역 방향
+      routes: ["2"],
+      dest: { "2": { type:"gg", stationId:"213000358", name:"광명사거리 (7호선)", avg:25 } }
     }
   ],
   home: [
@@ -188,6 +204,22 @@ const DEFAULT_STOPS = {
         { dir:"생태공원", type:"gg", stationId:"211000258", name:"범박힐스테이트1.3단지", avg:12,
           transfer: { route:"60", name:"호반베르디움.자이", avg:8, walk:60 } }
       ] }
+    },
+    {
+      type: "seoul",
+      name: "천왕역 4번출구 (7호선)",
+      dir: "옥길 방면",
+      arsId: "17202",             // 56-1번 옥길 방향 (다음 정류장 천왕역3번출구 17473)
+      routes: ["56-1"],
+      dest: { "56-1": { type:"gg", stationId:"211000031", name:"자이.호반베르디움", avg:15 } }
+    },
+    {
+      type: "gg",
+      name: "광명사거리 (7호선)",
+      dir: "옥길 방면",
+      stationId: "213000359",     // 정류장번호 14354, 광명 2번 은계 방향
+      routes: ["2"],
+      dest: { "2": { type:"gg", stationId:"211000271", name:"산들초.스타필드", avg:22 } }
     }
   ]
 };
@@ -203,7 +235,7 @@ let cfg = {
   mode:   store.get("mode_v2", "worker"),
   worker: store.get("worker_v2", "https://okgil-bus-proxy.aa2715.workers.dev"),
   key:    store.get("key", ""),
-  stops:  store.get("stops_v10", DEFAULT_STOPS)
+  stops:  store.get("stops_v12", DEFAULT_STOPS)
 };
 let view = new Date().getHours() < SWITCH_HOUR ? "commute" : "home";
 let lastData = [];      // [{stop, buses:[{no, sec1, sec2, loc1, loc2, seat1, msg1, msg2}], error}]
@@ -351,7 +383,7 @@ async function addTrip(stop, b){
 
 let loading = false;
 let lastErr = "";
-const VERSION = "v2026.12.03-1";
+const VERSION = "v2026.12.03-3";
 async function load(){
   if (document.hidden && fetchedAt) return; // 화면이 안 보일 땐 새로 호출 안 함 (첫 로딩은 항상)
   loading = true;
@@ -507,7 +539,7 @@ document.getElementById("btnSave").onclick = () => {
   let stops;
   try{ stops = JSON.parse(setStops.value); }catch(e){ alert("정류장 구성(JSON) 형식이 잘못됐어요:\n" + e.message); return; }
   cfg = { mode:setMode.value, worker:setWorker.value.trim(), key:setKey.value.trim(), stops };
-  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v10",cfg.stops);
+  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v12",cfg.stops);
   dlg.close(); load();
 };
 
