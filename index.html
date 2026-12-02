@@ -289,8 +289,10 @@ async function addTrip(stop, b){
   }catch(e){ /* 목적지 조회 실패 → 평소 소요시간으로 */ }
 }
 
+let loading = false;
 async function load(){
-  if (document.hidden) return;              // 화면이 안 보일 땐 호출 안 함
+  if (document.hidden && fetchedAt) return; // 화면이 안 보일 땐 새로 호출 안 함 (첫 로딩은 항상)
+  loading = true;
   setStatus("불러오는 중…");
   callCache = new Map();
   const stops = cfg.stops[view] || [];
@@ -308,6 +310,7 @@ async function load(){
     }
   }));
   fetchedAt = Date.now();
+  loading = false;
   render();
 }
 
@@ -361,7 +364,7 @@ function render(){
     }).join("");
     return `<div class="stop"><div class="stop-head"><div class="stop-name">${esc(stop.name)}</div><div class="stop-dir">${esc(stop.dir||"")}</div></div>${body}</div>`;
   }).join("");
-  document.getElementById("list").innerHTML = html || '<div class="stop">설정에서 정류장을 추가하세요</div>';
+  document.getElementById("list").innerHTML = html || (loading || !fetchedAt ? '<div class="stop">불러오는 중…</div>' : '<div class="stop">설정에서 정류장을 추가하세요</div>');
 
   const left = Math.max(0, Math.ceil(REFRESH_SEC - passed));
   setStatus(fetchedAt ? `${Math.floor(passed)}초 전 갱신 · ${left}초 후 자동 새로고침` : "");
@@ -373,7 +376,7 @@ function setStatus(t){ document.getElementById("status").textContent = t; }
 setInterval(() => {
   const n = new Date();
   document.getElementById("clock").textContent = n.toTimeString().slice(0,5);
-  if (fetchedAt && (Date.now()-fetchedAt)/1000 >= REFRESH_SEC) load(); else render();
+  if (!fetchedAt || (Date.now()-fetchedAt)/1000 >= REFRESH_SEC) { if (!loading) load(); } else render();
 }, 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 
