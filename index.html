@@ -33,6 +33,9 @@
   .eta{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
   .eta.soon{color:var(--amber)} .eta.none{font-size:16px;color:var(--sub);font-weight:600}
   .meta{font-size:13px;color:var(--sub);margin-top:2px}
+  .trip{font-size:14px;color:#cbd5e1;margin-top:6px}
+  .trip b{color:#fff}
+  .live{font-size:11px;background:#14532d;color:#86efac;padding:1px 6px;border-radius:6px;margin-left:2px}
   .next{text-align:right;font-size:13px;color:var(--sub)}
   .next b{display:block;font-size:16px;color:var(--text)}
   .status{text-align:center;font-size:13px;color:var(--sub);margin:6px 0 14px}
@@ -119,14 +122,24 @@ const DEFAULT_STOPS = {
       name: "자이.호반베르디움",
       dir: "신도림 방면",
       stationId: "211000031",     // 자이.호반베르디움 (정류장번호 12136) - 5200·10번 정차
-      routes: ["5200", "10"]
+      routes: ["5200", "10"],
+      // 목적지: 같은 차량이 그 정류장에 도착하는 시간으로 소요시간 계산
+      // avg = 실시간 계산이 안 될 때 쓰는 평소 소요시간(분, 추정치 - 직접 고쳐도 돼요)
+      dest: {
+        "5200": { type:"seoul", arsId:"17102", name:"신도림역", avg:25 },
+        "10":   { type:"seoul", arsId:"17002", name:"신도림역", avg:40 }
+      }
     },
     {
       type: "seoul",
       name: "신도림역 (환승)",
       dir: "서울역·시청 방면",
       arsId: "17002",             // 신도림역 → 영등포 방향 (503: 서울역, 600: 광화문·시청·서울역)
-      routes: ["503", "600"]
+      routes: ["503", "600"],
+      dest: {
+        "503": { type:"seoul", arsId:"02004", name:"서울역버스환승센터", avg:40 },
+        "600": { type:"seoul", arsId:"02694", name:"서울역", avg:50 }
+      }
     }
   ],
   home: [
@@ -135,18 +148,20 @@ const DEFAULT_STOPS = {
       name: "신도림역 (5200 회차)",
       dir: "시흥 방면",
       arsId: "17102",             // 5200번 신도림역 정류장
-      routes: ["5200"]
+      routes: ["5200"],
+      dest: { "5200": { type:"gg", stationId:"211000140", name:"호반베르디움.자이", avg:25 } }
     },
     {
       type: "seoul",
       name: "신도림역",
       dir: "옥길 방면",
       arsId: "17001",             // 10번 신도림역(문래동 → 신도림 → 구로역 방향)
-      routes: ["10"]
+      routes: ["10"],
+      dest: { "10": { type:"gg", stationId:"211000140", name:"호반베르디움.자이", avg:40 } }
     }
   ]
 };
-const REFRESH_SEC = 30;
+const REFRESH_SEC = 60;           // 하루 호출 한도(1,000건) 때문에 1분
 const SWITCH_HOUR = 12;           // 12시 전엔 출근, 이후엔 퇴근 화면
 
 /* ============ 저장값 ============ */
@@ -158,7 +173,7 @@ let cfg = {
   mode:   store.get("mode_v2", "worker"),
   worker: store.get("worker_v2", "https://okgil-bus-proxy.aa2715.workers.dev"),
   key:    store.get("key", ""),
-  stops:  store.get("stops_v4", DEFAULT_STOPS)
+  stops:  store.get("stops_v5", DEFAULT_STOPS)
 };
 let view = new Date().getHours() < SWITCH_HOUR ? "commute" : "home";
 let lastData = [];      // [{stop, buses:[{no, sec1, sec2, loc1, loc2, seat1, msg1, msg2}], error}]
@@ -201,7 +216,8 @@ async function fetchGG(stop){
     sec1: num(b.predictTime1) != null ? num(b.predictTime1)*60 : null,
     sec2: num(b.predictTime2) != null ? num(b.predictTime2)*60 : null,
     loc1: num(b.locationNo1), loc2: num(b.locationNo2),
-    seat1: num(b.remainSeatCnt1)
+    seat1: num(b.remainSeatCnt1),
+    plate1: b.plateNo1, plate2: b.plateNo2
   }));
 }
 
@@ -216,7 +232,8 @@ async function fetchSeoul(stop){
     sec1: num(b.traTime1) || parseSec(b.arrmsg1),
     sec2: num(b.traTime2) || parseSec(b.arrmsg2),
     msg1: b.arrmsg1, msg2: b.arrmsg2,
-    loc1: parseLoc(b.arrmsg1), loc2: parseLoc(b.arrmsg2)
+    loc1: parseLoc(b.arrmsg1), loc2: parseLoc(b.arrmsg2),
+    plate1: b.plainNo1, plate2: b.plainNo2
   }));
 }
 function num(v){ const n = Number(v); return (v===""||v==null||isNaN(n)) ? null : n; }
@@ -233,18 +250,58 @@ function demoData(stop){
   });
 }
 
+/* 한 번 새로고침할 때 같은 정류장은 한 번만 조회 */
+let callCache = new Map();
+function getArrivals(st){
+  const key = st.type + ":" + (st.arsId || st.stationId);
+  if (!callCache.has(key)){
+    const p = (st.type === "seoul" ? fetchSeoul(st) : fetchGG(st)).then(list => {
+      list.forEach(b => b.no = b.no.replace(/[가-힣()\s]/g, "") || b.no);  // "10부천" → "10"
+      return list;
+    });
+    p.catch(() => {});
+    callCache.set(key, p);
+  }
+  return callCache.get(key);
+}
+const plateKey = p => String(p || "").replace(/\s/g, "");
+function samePlate(a, b){
+  a = plateKey(a); b = plateKey(b);
+  if (!a || !b || a === "0" || b === "0") return false;
+  return a === b || (a.slice(-4) === b.slice(-4) && /\d{4}$/.test(a));
+}
+
+/* 목적지 도착 시간 계산 */
+async function addTrip(stop, b){
+  const d = stop.dest && stop.dest[b.no];
+  if (!d || b.sec1 == null) return;
+  b.trip = { name: d.name, avg: d.avg };
+  if (cfg.mode === "demo"){ b.trip.ride = d.avg*60 + 120; b.trip.live = true; return; }
+  try{
+    const list = await getArrivals(d);
+    for (const x of list.filter(x => x.no === b.no)){
+      for (const [plate, sec] of [[x.plate1, x.sec1], [x.plate2, x.sec2]]){
+        if (sec != null && samePlate(plate, b.plate1) && sec > b.sec1){
+          b.trip.ride = sec - b.sec1; b.trip.live = true; return;
+        }
+      }
+    }
+  }catch(e){ /* 목적지 조회 실패 → 평소 소요시간으로 */ }
+}
+
 async function load(){
+  if (document.hidden) return;              // 화면이 안 보일 땐 호출 안 함
   setStatus("불러오는 중…");
+  callCache = new Map();
   const stops = cfg.stops[view] || [];
   lastData = await Promise.all(stops.map(async stop => {
     try{
       let buses;
       if (cfg.mode === "demo") buses = demoData(stop);
-      else buses = stop.type === "seoul" ? await fetchSeoul(stop) : await fetchGG(stop);
-      // "10부천", "10(부천)" 같은 표기도 "10"으로 맞춤
-      buses.forEach(b => b.no = b.no.replace(/[가-힣()\s]/g, "") || b.no);
+      else buses = (await getArrivals(stop)).map(b => ({...b}));
       if (stop.routes && stop.routes.length) buses = buses.filter(b => stop.routes.includes(b.no));
       buses.sort((a,b) => (a.sec1 ?? 1e9) - (b.sec1 ?? 1e9));
+      await Promise.all(buses.map(b => addTrip(stop, b)));
       return { stop, buses };
     }catch(e){
       return { stop, buses:[], error: e.message === "Failed to fetch" ? "연결 실패 (CORS 차단 또는 주소 오류) → Worker 모드를 쓰세요" : e.message };
@@ -264,6 +321,15 @@ function fmt(sec){
 function arriveAt(sec){
   const d = new Date(Date.now() + sec*1000);
   return d.getHours().toString().padStart(2,"0") + ":" + d.getMinutes().toString().padStart(2,"0");
+}
+function tripHtml(b, s1){
+  const t = b.trip;
+  if (!t || s1 == null) return "";
+  const ride = t.ride != null ? t.ride : t.avg*60;
+  const mins = Math.round(ride/60);
+  return t.live
+    ? `<div class="trip">→ ${esc(t.name)} <b>${arriveAt(s1 + ride)} 도착</b> · 차로 ${mins}분 <span class="live">실시간</span></div>`
+    : `<div class="trip">→ ${esc(t.name)} 약 <b>${arriveAt(s1 + ride)} 도착</b> · 평소 약 ${mins}분</div>`;
 }
 function colorOf(no){ return /^\d{4}$/.test(no) || /^M/.test(no) ? "" : /^\d{3}$/.test(no) ? "blue" : "green"; }
 
@@ -290,7 +356,7 @@ function render(){
       const next = s2 != null ? `다음 차<b>${fmt(s2)}</b>` : (b.msg2 ? `다음 차<b>${esc(b.msg2)}</b>` : "");
       return `<div class="bus">
         <div class="no ${colorOf(b.no)}">${esc(b.no)}</div>
-        <div class="info"><div class="eta ${etaCls}">${eta}</div><div class="meta">${meta}</div></div>
+        <div class="info"><div class="eta ${etaCls}">${eta}</div><div class="meta">${meta}</div>${tripHtml(b, s1)}</div>
         <div class="next">${next}</div></div>`;
     }).join("");
     return `<div class="stop"><div class="stop-head"><div class="stop-name">${esc(stop.name)}</div><div class="stop-dir">${esc(stop.dir||"")}</div></div>${body}</div>`;
@@ -327,7 +393,7 @@ document.getElementById("btnSave").onclick = () => {
   let stops;
   try{ stops = JSON.parse(setStops.value); }catch(e){ alert("정류장 구성(JSON) 형식이 잘못됐어요:\n" + e.message); return; }
   cfg = { mode:setMode.value, worker:setWorker.value.trim(), key:setKey.value.trim(), stops };
-  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v4",cfg.stops);
+  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v5",cfg.stops);
   dlg.close(); load();
 };
 
