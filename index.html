@@ -134,7 +134,7 @@ const DEFAULT_STOPS = {
       // 목적지: 같은 차량이 그 정류장에 도착하는 시간으로 소요시간 계산
       // avg = 실시간 계산이 안 될 때 쓰는 평소 소요시간(분, 추정치 - 직접 고쳐도 돼요)
       dest: {
-        "5200": { type:"seoul", arsId:"17102", name:"신도림역", avg:25 },
+        "5200": { type:"seoul", arsId:"17102", name:"신도림역", avg:30, avgPeak:40 },   // 출근시간(07~09:30) 실측 약 40분
         "10":   { type:"seoul", arsId:"17002", name:"신도림역", avg:40 }
       }
     },
@@ -237,7 +237,7 @@ let cfg = {
   mode:   store.get("mode_v2", "worker"),
   worker: store.get("worker_v2", "https://okgil-bus-proxy.aa2715.workers.dev"),
   key:    store.get("key", ""),
-  stops:  store.get("stops_v13", DEFAULT_STOPS)
+  stops:  store.get("stops_v14", DEFAULT_STOPS)
 };
 let view = new Date().getHours() < SWITCH_HOUR ? "commute" : "home";
 let lastData = [];      // [{stop, buses:[{no, sec1, sec2, loc1, loc2, seat1, msg1, msg2}], error}]
@@ -354,7 +354,9 @@ async function addTrip(stop, b){
   if (Array.isArray(d)) d = d.find(o => !o.dir || (b.dir || "").includes(o.dir));
   if (!d || b.sec1 == null) return;
   if (d.dir && !(b.dir || "").includes(d.dir)) return;   // 방향이 다르면 계산 안 함
-  b.trip = { name: d.name, avg: d.avg };
+  const hm = new Date().getHours()*60 + new Date().getMinutes();
+  const peak = hm >= 7*60 && hm <= 9*60+30;          // 출근 혼잡 시간
+  b.trip = { name: d.name, avg: (peak && d.avgPeak) ? d.avgPeak : d.avg };
   let list = null;
   if (cfg.mode === "demo"){ b.trip.ride = d.avg*60 + 120; b.trip.live = true; }
   else {
@@ -373,7 +375,7 @@ async function addTrip(stop, b){
   // 환승: 환승 정류장에 도착한 뒤(+걷는 시간) 가장 먼저 오는 환승 버스
   const t = d.transfer;
   if (!t) return;
-  const atStop = b.sec1 + (b.trip.ride != null ? b.trip.ride : d.avg*60);
+  const atStop = b.sec1 + (b.trip.ride != null ? b.trip.ride : b.trip.avg*60);
   const ready = atStop + (t.walk || 60);
   b.trip.transfer = { route: t.route, name: t.name, avg: t.avg };
   let cands = [];
@@ -385,7 +387,7 @@ async function addTrip(stop, b){
 
 let loading = false;
 let lastErr = "";
-const VERSION = "v2026.12.03-5";
+const VERSION = "v2026.12.04-1";
 async function load(){
   if (document.hidden && fetchedAt) return; // 화면이 안 보일 땐 새로 호출 안 함 (첫 로딩은 항상)
   loading = true;
@@ -555,7 +557,7 @@ document.getElementById("btnSave").onclick = () => {
   let stops;
   try{ stops = JSON.parse(setStops.value); }catch(e){ alert("정류장 구성(JSON) 형식이 잘못됐어요:\n" + e.message); return; }
   cfg = { mode:setMode.value, worker:setWorker.value.trim(), key:setKey.value.trim(), stops };
-  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v13",cfg.stops);
+  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v14",cfg.stops);
   dlg.close(); load();
 };
 
