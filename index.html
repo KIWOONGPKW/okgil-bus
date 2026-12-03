@@ -173,6 +173,7 @@ const DEFAULT_STOPS = {
       dir: "시흥 방면",
       arsId: "17102",             // 5200번 신도림역 정류장
       routes: ["5200"],
+      terminal: true,             // 회차 정류장: 실시간 대신 시간표 출발 시각을 크게 표시
       // 시흥교통 5200번 평일 시간표 (신도림 출발, 2023.11.21~). 0시대는 자정 넘은 막차들
       schedule: { route:"5200",
         weekday: ["6:30","6:55","7:20","7:40","8:00","8:20","8:40","9:00","9:20","9:40","10:00",
@@ -236,7 +237,7 @@ let cfg = {
   mode:   store.get("mode_v2", "worker"),
   worker: store.get("worker_v2", "https://okgil-bus-proxy.aa2715.workers.dev"),
   key:    store.get("key", ""),
-  stops:  store.get("stops_v12", DEFAULT_STOPS)
+  stops:  store.get("stops_v13", DEFAULT_STOPS)
 };
 let view = new Date().getHours() < SWITCH_HOUR ? "commute" : "home";
 let lastData = [];      // [{stop, buses:[{no, sec1, sec2, loc1, loc2, seat1, msg1, msg2}], error}]
@@ -384,7 +385,7 @@ async function addTrip(stop, b){
 
 let loading = false;
 let lastErr = "";
-const VERSION = "v2026.12.03-4";
+const VERSION = "v2026.12.03-5";
 async function load(){
   if (document.hidden && fetchedAt) return; // 화면이 안 보일 땐 새로 호출 안 함 (첫 로딩은 항상)
   loading = true;
@@ -395,7 +396,9 @@ async function load(){
   lastData = await Promise.all(stops.map(async stop => {
     try{
       let buses;
-      if (cfg.mode === "demo") buses = demoData(stop);
+      const fromSched = stop.terminal && schedDepartures(stop.schedule);
+      if (fromSched) buses = fromSched;
+      else if (cfg.mode === "demo") buses = demoData(stop);
       else buses = (await getArrivals(stop)).map(b => ({...b}));
       if (stop.routes && stop.routes.length) buses = buses.filter(b => stop.routes.includes(b.no));
       buses.sort((a,b) => (a.sec1 ?? 1e9) - (b.sec1 ?? 1e9));
@@ -431,6 +434,17 @@ function fmt(sec){
 function arriveAt(sec){
   const d = new Date(Date.now() + sec*1000);
   return d.getHours().toString().padStart(2,"0") + ":" + d.getMinutes().toString().padStart(2,"0");
+}
+/* 회차 정류장: 평일 시간표로 다음 출발 2대를 만들어 줌 (주말이면 null → 실시간 사용) */
+function schedDepartures(sc){
+  if (!sc) return null;
+  const d = new Date();
+  let day = d.getDay(), nowSec = d.getHours()*3600 + d.getMinutes()*60 + d.getSeconds();
+  if (d.getHours() < 3){ nowSec += 24*3600; day = (day + 6) % 7; }
+  if (day === 0 || day === 6) return null;
+  const next = sc.weekday.map(toMin).sort((a,b) => a-b).map(m => m*60 - nowSec).filter(v => v >= 0);
+  if (!next.length) return [];
+  return [{ no: sc.route, sec1: next[0], sec2: next[1] ?? null, sched: true }];
 }
 /* 시간표: 새벽 3시 전은 전날 운행으로 보고 24시를 더해 계산 */
 function toMin(hm){ const [h,m] = hm.split(":").map(Number); return (h < 3 ? h + 24 : h)*60 + m; }
@@ -491,11 +505,12 @@ function render(){
     else body = buses.map(b => {
       const s1 = b.sec1 != null ? Math.max(0, b.sec1 - passed) : null;
       const s2 = b.sec2 != null ? Math.max(0, b.sec2 - passed) : null;
-      const eta = fmt(s1) || (b.msg1 ? esc(b.msg1) : "정보 없음");
+      const eta = (b.sched && s1 != null && s1 <= 60) ? "곧 출발" : (fmt(s1) || (b.msg1 ? esc(b.msg1) : "정보 없음"));
       const etaCls = s1 == null ? "none" : s1 <= 180 ? "soon" : "";
       const meta = [
         b.showDir ? "<b>→ " + esc(b.dir) + " 방면</b>" : "",
-        s1 != null ? arriveAt(s1) + " 도착 예상" : "",
+        b.sched ? "<b>" + arriveAt(s1) + " 출발</b> (시간표 · 회차 정류장)" : "",
+        s1 != null && !b.sched ? arriveAt(s1) + " 도착 예상" : "",
         b.loc1 != null ? b.loc1 + "정거장 전" : "",
         b.seat1 != null && b.seat1 >= 0 ? "빈자리 " + b.seat1 : ""
       ].filter(Boolean).join(" · ");
@@ -540,7 +555,7 @@ document.getElementById("btnSave").onclick = () => {
   let stops;
   try{ stops = JSON.parse(setStops.value); }catch(e){ alert("정류장 구성(JSON) 형식이 잘못됐어요:\n" + e.message); return; }
   cfg = { mode:setMode.value, worker:setWorker.value.trim(), key:setKey.value.trim(), stops };
-  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v12",cfg.stops);
+  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v13",cfg.stops);
   dlg.close(); load();
 };
 
