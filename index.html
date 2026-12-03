@@ -20,6 +20,7 @@
   #clock{font-size:15px;color:var(--sub);font-variant-numeric:tabular-nums}
   .tabs{display:flex;gap:8px;margin-bottom:14px}
   .tab{flex:1;padding:12px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--sub);font-size:16px;font-weight:700}
+  .tab small{display:block;font-size:12px;font-weight:500;opacity:.85;margin-top:2px}
   .tab.on{background:var(--blue);border-color:var(--blue);color:#fff}
   .stop{background:var(--card);border-radius:16px;padding:16px;margin-bottom:14px}
   .stop-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
@@ -71,7 +72,7 @@
 
 <div class="tabs">
   <button class="tab" data-mode="commute">출근 (옥길)</button>
-  <button class="tab" data-mode="home">퇴근 (신도림)</button>
+  <button class="tab" data-mode="home">퇴근 · 신도림<small>(온수역, 천왕역 포함)</small></button>
 </div>
 
 <div id="banner"></div>
@@ -383,7 +384,7 @@ async function addTrip(stop, b){
 
 let loading = false;
 let lastErr = "";
-const VERSION = "v2026.12.03-3";
+const VERSION = "v2026.12.03-4";
 async function load(){
   if (document.hidden && fetchedAt) return; // 화면이 안 보일 땐 새로 호출 안 함 (첫 로딩은 항상)
   loading = true;
