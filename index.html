@@ -160,10 +160,12 @@ const DEFAULT_STOPS = {
     {
       type: "gg",
       name: "스타필드.옥길동행정복지센터",
-      dir: "광명사거리 방면",
-      stationId: "211000186",     // 정류장번호 12192, 광명 2번 안양역 방향
-      routes: ["2"],
-      dest: { "2": { type:"gg", stationId:"213000358", name:"광명사거리 (7호선)", avg:25 } }
+      dir: "광명사거리 · 양재역 방면",
+      stationId: "211000186",     // 정류장번호 12192, 광명 2번 안양역 방향 + M6467 양재역 방향
+      routes: ["2", "M6467"],
+      dest: { "2": { type:"gg", stationId:"213000358", name:"광명사거리 (7호선)", avg:25 },
+              // M6467: 2026.12.04 신설 광역급행(양재역.서초문화예술회관행). 양재역 정류장 ID 확인 전이라 평소 시간으로 계산
+              "M6467": { type:"gg", stationId:"", name:"양재역", avg:50, avgPeak:65 } }
     }
   ],
   home: [
@@ -237,7 +239,7 @@ let cfg = {
   mode:   store.get("mode_v2", "worker"),
   worker: store.get("worker_v2", "https://okgil-bus-proxy.aa2715.workers.dev"),
   key:    store.get("key", ""),
-  stops:  store.get("stops_v14", DEFAULT_STOPS)
+  stops:  store.get("stops_v15", DEFAULT_STOPS)
 };
 let view = new Date().getHours() < SWITCH_HOUR ? "commute" : "home";
 let lastData = [];      // [{stop, buses:[{no, sec1, sec2, loc1, loc2, seat1, msg1, msg2}], error}]
@@ -387,7 +389,7 @@ async function addTrip(stop, b){
 
 let loading = false;
 let lastErr = "";
-const VERSION = "v2026.12.04-1";
+const VERSION = "v2026.12.05-1";
 async function load(){
   if (document.hidden && fetchedAt) return; // 화면이 안 보일 땐 새로 호출 안 함 (첫 로딩은 항상)
   loading = true;
@@ -557,7 +559,7 @@ document.getElementById("btnSave").onclick = () => {
   let stops;
   try{ stops = JSON.parse(setStops.value); }catch(e){ alert("정류장 구성(JSON) 형식이 잘못됐어요:\n" + e.message); return; }
   cfg = { mode:setMode.value, worker:setWorker.value.trim(), key:setKey.value.trim(), stops };
-  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v14",cfg.stops);
+  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v15",cfg.stops);
   dlg.close(); load();
 };
 
