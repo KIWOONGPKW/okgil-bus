@@ -72,7 +72,7 @@
 
 <div class="tabs">
   <button class="tab" data-mode="commute">출근 (옥길)</button>
-  <button class="tab" data-mode="home">퇴근 · 신도림<small>(온수역, 천왕역 포함)</small></button>
+  <button class="tab" data-mode="home">퇴근 · 신도림<small>(온수역, 천왕역, 양재역 포함)</small></button>
 </div>
 
 <div id="banner"></div>
@@ -165,7 +165,7 @@ const DEFAULT_STOPS = {
       routes: ["2", "M6467"],
       dest: { "2": { type:"gg", stationId:"213000358", name:"광명사거리 (7호선)", avg:25 },
               // M6467: 2026.12.04 신설 광역급행(양재역.서초문화예술회관행). 양재역 정류장 ID 확인 전이라 평소 시간으로 계산
-              "M6467": { type:"gg", stationId:"", name:"양재역", avg:50, avgPeak:65 } }
+              "M6467": { type:"gg", stationId:"121000004", name:"양재역.서초문화예술회관", avg:50, avgPeak:65 } }
     }
   ],
   home: [
@@ -224,6 +224,14 @@ const DEFAULT_STOPS = {
       stationId: "213000359",     // 정류장번호 14354, 광명 2번 은계 방향
       routes: ["2"],
       dest: { "2": { type:"gg", stationId:"211000271", name:"산들초.스타필드", avg:22 } }
+    },
+    {
+      type: "gg",
+      name: "양재역.서초문화예술회관 (M6467 회차)",
+      dir: "옥길·스타필드 방면",
+      stationId: "121000004",     // 서울 정류장번호 22004, M6467 부천대 소사캠퍼스 방향 (서초구청 경유)
+      routes: ["M6467"],
+      dest: { "M6467": { type:"gg", stationId:"211000271", name:"산들초.스타필드", avg:50, avgPeak:60 } }
     }
   ]
 };
@@ -239,7 +247,7 @@ let cfg = {
   mode:   store.get("mode_v2", "worker"),
   worker: store.get("worker_v2", "https://okgil-bus-proxy.aa2715.workers.dev"),
   key:    store.get("key", ""),
-  stops:  store.get("stops_v15", DEFAULT_STOPS)
+  stops:  store.get("stops_v16", DEFAULT_STOPS)
 };
 let view = new Date().getHours() < SWITCH_HOUR ? "commute" : "home";
 let lastData = [];      // [{stop, buses:[{no, sec1, sec2, loc1, loc2, seat1, msg1, msg2}], error}]
@@ -389,7 +397,7 @@ async function addTrip(stop, b){
 
 let loading = false;
 let lastErr = "";
-const VERSION = "v2026.12.05-1";
+const VERSION = "v2026.12.05-2";
 async function load(){
   if (document.hidden && fetchedAt) return; // 화면이 안 보일 땐 새로 호출 안 함 (첫 로딩은 항상)
   loading = true;
@@ -559,7 +567,7 @@ document.getElementById("btnSave").onclick = () => {
   let stops;
   try{ stops = JSON.parse(setStops.value); }catch(e){ alert("정류장 구성(JSON) 형식이 잘못됐어요:\n" + e.message); return; }
   cfg = { mode:setMode.value, worker:setWorker.value.trim(), key:setKey.value.trim(), stops };
-  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v15",cfg.stops);
+  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v16",cfg.stops);
   dlg.close(); load();
 };
 
