@@ -163,6 +163,8 @@ const DEFAULT_STOPS = {
       dir: "광명사거리 · 양재역 방면",
       stationId: "211000186",     // 정류장번호 12192, 광명 2번 안양역 방향 + M6467 양재역 방향
       routes: ["2", "M6467"],
+      // 실시간 정보가 없을 때(출발지 대기 등) 보여줄 안내
+      notes: { "M6467": "출발지(부천대 소사캠퍼스) 대기 중 · 배차 30~40분 · 기점 막차 23:00" },
       dest: { "2": { type:"gg", stationId:"213000358", name:"광명사거리 (7호선)", avg:25 },
               // M6467: 2026.12.04 신설 광역급행(양재역.서초문화예술회관행). 양재역 정류장 ID 확인 전이라 평소 시간으로 계산
               "M6467": { type:"gg", stationId:"121000004", name:"양재역.서초문화예술회관", avg:50, avgPeak:65 } }
@@ -231,6 +233,7 @@ const DEFAULT_STOPS = {
       dir: "옥길·스타필드 방면",
       stationId: "121000004",     // 서울 정류장번호 22004, M6467 부천대 소사캠퍼스 방향 (서초구청 경유)
       routes: ["M6467"],
+      notes: { "M6467": "양재역 회차 대기 중 · 배차 30~40분 · 막차 00:00 출발" },
       dest: { "M6467": { type:"gg", stationId:"211000271", name:"산들초.스타필드", avg:50, avgPeak:60 } }
     }
   ]
@@ -247,7 +250,7 @@ let cfg = {
   mode:   store.get("mode_v2", "worker"),
   worker: store.get("worker_v2", "https://okgil-bus-proxy.aa2715.workers.dev"),
   key:    store.get("key", ""),
-  stops:  store.get("stops_v16", DEFAULT_STOPS)
+  stops:  store.get("stops_v17", DEFAULT_STOPS)
 };
 let view = new Date().getHours() < SWITCH_HOUR ? "commute" : "home";
 let lastData = [];      // [{stop, buses:[{no, sec1, sec2, loc1, loc2, seat1, msg1, msg2}], error}]
@@ -397,7 +400,7 @@ async function addTrip(stop, b){
 
 let loading = false;
 let lastErr = "";
-const VERSION = "v2026.12.05-2";
+const VERSION = "v2026.12.05-3";
 async function load(){
   if (document.hidden && fetchedAt) return; // 화면이 안 보일 땐 새로 호출 안 함 (첫 로딩은 항상)
   loading = true;
@@ -517,7 +520,8 @@ function render(){
     else body = buses.map(b => {
       const s1 = b.sec1 != null ? Math.max(0, b.sec1 - passed) : null;
       const s2 = b.sec2 != null ? Math.max(0, b.sec2 - passed) : null;
-      const eta = (b.sched && s1 != null && s1 <= 60) ? "곧 출발" : (fmt(s1) || (b.msg1 ? esc(b.msg1) : "정보 없음"));
+      const note = stop.notes && stop.notes[b.no];
+      const eta = (b.sched && s1 != null && s1 <= 60) ? "곧 출발" : (fmt(s1) || (b.msg1 ? esc(b.msg1) : (note ? esc(note) : "정보 없음")));
       const etaCls = s1 == null ? "none" : s1 <= 180 ? "soon" : "";
       const meta = [
         b.showDir ? "<b>→ " + esc(b.dir) + " 방면</b>" : "",
@@ -567,7 +571,7 @@ document.getElementById("btnSave").onclick = () => {
   let stops;
   try{ stops = JSON.parse(setStops.value); }catch(e){ alert("정류장 구성(JSON) 형식이 잘못됐어요:\n" + e.message); return; }
   cfg = { mode:setMode.value, worker:setWorker.value.trim(), key:setKey.value.trim(), stops };
-  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v16",cfg.stops);
+  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v17",cfg.stops);
   dlg.close(); load();
 };
 
