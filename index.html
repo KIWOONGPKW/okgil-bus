@@ -247,11 +247,21 @@ const DEFAULT_STOPS = {
     },
     {
       type: "gg",
-      name: "역곡역.역곡남부시장 (길 건너편)",
+      name: "역곡역.역곡남부시장 (60번 · 12137)",
       dir: "옥길 방면",
       stationId: "211000118",     // 정류장번호 12137, 역곡역 남부 1번출구 쪽. 60번 옥길동(종점) 방향
       routes: ["60"],
       dest: { "60": { type:"gg", stationId:"211000140", name:"호반베르디움.자이", avg:18 } }
+    },
+    {
+      type: "gg",
+      name: "역곡역.역곡남부시장 (10·10A·12번)",
+      dir: "옥길 방면",
+      stationId: "211000130",     // 정류장번호 12134. 60번 타는 곳(12137)과 다른 쪽 정류장
+      routes: ["10", "10A", "12"],
+      dest: { "10":  { type:"gg", stationId:"211000140", name:"호반베르디움.자이", avg:15 },
+              "10A": { type:"gg", stationId:"211000140", name:"호반베르디움.자이", avg:15 },
+              "12":  { type:"gg", stationId:"211000140", name:"호반베르디움.자이", avg:15 } }
     }
   ]
 };
@@ -267,7 +277,7 @@ let cfg = {
   mode:   store.get("mode_v2", "worker"),
   worker: store.get("worker_v2", "https://okgil-bus-proxy.aa2715.workers.dev"),
   key:    store.get("key", ""),
-  stops:  store.get("stops_v20", DEFAULT_STOPS)
+  stops:  store.get("stops_v21", DEFAULT_STOPS)
 };
 let view = new Date().getHours() < SWITCH_HOUR ? "commute" : "home";
 let lastData = [];      // [{stop, buses:[{no, sec1, sec2, loc1, loc2, seat1, msg1, msg2}], error}]
@@ -418,7 +428,7 @@ async function addTrip(stop, b){
 
 let loading = false;
 let lastErr = "";
-const VERSION = "v2026.12.10-2";
+const VERSION = "v2026.12.10-3";
 async function load(){
   if (document.hidden && fetchedAt) return; // 화면이 안 보일 땐 새로 호출 안 함 (첫 로딩은 항상)
   loading = true;
@@ -589,7 +599,7 @@ document.getElementById("btnSave").onclick = () => {
   let stops;
   try{ stops = JSON.parse(setStops.value); }catch(e){ alert("정류장 구성(JSON) 형식이 잘못됐어요:\n" + e.message); return; }
   cfg = { mode:setMode.value, worker:setWorker.value.trim(), key:setKey.value.trim(), stops };
-  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v20",cfg.stops);
+  store.set("mode_v2",cfg.mode); store.set("worker_v2",cfg.worker); store.set("key",cfg.key); store.set("stops_v21",cfg.stops);
   dlg.close(); load();
 };
 
